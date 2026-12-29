@@ -41,7 +41,7 @@ SwiftUI 绘制菜单与提醒，AppKit 监听前台应用切换，终端检测�
 | Path / 路径 | Responsibility / 职责 |
 | --- | --- |
 | [Sources/Core](Sources/Core) | Weekdays, exceptions and cooldowns / 日程、临时允许与冷却 |
-| [Sources/PromptOffday](Sources/PromptOffday) | Menu, focus, reminders and restoration / 菜单、焦点、全屏提醒与应用恢复 |
+| [Sources/AIOffDay](Sources/AIOffDay) | Menu, focus, reminders and restoration / 菜单、焦点、全屏提醒与应用恢复 |
 | [Tests](Tests) | Policy tests, dashboard rendering and a disposable Mac app / 规则、界面渲染与独立测试应用 |
 | [Resources](Resources) | Icon Composer source and bundled ICNS / 图标源文件与应用图标 |
 

@@ -1,16 +1,32 @@
 import XCTest
 import AppKit
 import Core
-@testable import PromptOffday
+@testable import AIOffDay
 
 final class Trial: XCTestCase {
+    @MainActor private func eventually(timeout: TimeInterval = 6, file: StaticString = #filePath,
+                                        line: UInt = #line, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        // AppKit can publish a transient state before the window animation ends.
+        var stableSince: Date?
+        while Date() < deadline {
+            if condition() {
+                if let since = stableSince, Date().timeIntervalSince(since) >= 0.4 { return }
+                if stableSince == nil { stableSince = Date() }
+            } else {
+                stableSince = nil
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTFail("Window state did not settle", file: file, line: line)
+    }
+
     @MainActor func testRoundTrip() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let executable = root.appendingPathComponent(".build/Trial.app/Contents/MacOS/Trial")
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: executable.path), "Run Scripts/test.sh to build the test app")
         _ = NSApplication.shared
-        func waitForUI(_ t: Double = 0.6) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         let m = Monitor(defaults: defaults)
@@ -22,39 +38,31 @@ final class Trial: XCTestCase {
         task.executableURL = executable
         try task.run()
         defer { m.stop(); if task.isRunning { task.terminate() }; defaults.removePersistentDomain(forName: suite) }
-        waitForUI(1)
+        eventually { NSRunningApplication(processIdentifier: task.processIdentifier)?.isFinishedLaunching == true }
         let trial = try XCTUnwrap(NSRunningApplication(processIdentifier: task.processIdentifier))
         XCTAssertEqual(trial.bundleIdentifier, rule.key)
         m.prefs.days = Set(1...7)
-        waitForUI()
-        XCTAssertTrue(trial.isHidden)
-        let previous = NSWorkspace.shared.frontmostApplication
+        eventually { trial.isHidden && !trial.isActive && NSWorkspace.shared.frontmostApplication != nil }
+        let previous = try XCTUnwrap(NSWorkspace.shared.frontmostApplication)
         trial.activate(options: [.activateAllWindows])
-        waitForUI()
-        XCTAssertTrue(m.hud.panel?.isKeyWindow == true)
+        eventually { m.hud.panel?.isKeyWindow == true && trial.isActive && !trial.isHidden }
         m.hud.panel?.onEscape?()
-        waitForUI()
-        XCTAssertTrue(trial.isHidden)
-        XCTAssertEqual(NSWorkspace.shared.frontmostApplication, previous)
+        eventually { trial.isHidden && !trial.isActive }
+        eventually { NSWorkspace.shared.frontmostApplication == previous }
         trial.activate()
-        let shownBy = Date().addingTimeInterval(3)
-        while m.hud.panel?.isKeyWindow != true && Date() < shownBy { waitForUI(0.05) }
-        XCTAssertTrue(m.hud.panel?.isKeyWindow == true)
+        eventually { m.hud.panel?.isKeyWindow == true && trial.isActive && !trial.isHidden }
         m.hud.finish(.five)
-        let activeBy = Date().addingTimeInterval(3)
-        while !trial.isActive && Date() < activeBy { waitForUI(0.05) }
-        XCTAssertTrue(trial.isActive)
+        eventually { trial.isActive && !trial.isHidden }
         XCTAssertFalse(m.prefs.restricted(rule, at: Date()))
         m.prefs.allow(rule, for: nil)
-        waitForUI()
-        XCTAssertTrue(trial.isHidden)
+        eventually { trial.isHidden && !trial.isActive }
         trial.activate()
-        waitForUI(HUD.decisionTime + 1)
+        eventually { m.hud.panel?.isKeyWindow == true && trial.isActive && !trial.isHidden }
+        eventually(timeout: HUD.decisionTime + 4) { m.hud.panel == nil && trial.isHidden }
         XCTAssertNil(m.hud.panel)
         XCTAssertTrue(trial.isHidden)
         m.stop()
-        waitForUI()
-        XCTAssertFalse(trial.isHidden)
+        eventually { !trial.isHidden }
     }
 }
 
@@ -89,33 +97,32 @@ extension Trial {
         let task = Process()
         task.executableURL = executable
         try task.run()
-        wait()
-        XCTAssertEqual(running().count, 1)
+        eventually { running().count == 1 && running().first?.isFinishedLaunching == true }
         m.prefs.days = Set(1...7)
-        wait()
+        eventually { running().isEmpty }
         m.tick()
         XCTAssertTrue(running().isEmpty)
         XCTAssertTrue(m.waiting.contains(rule.key))
         m.prefs.allow(rule, for: .five)
-        wait(1.5)
+        eventually { running().first?.isFinishedLaunching == true && m.waiting.isEmpty }
         let reopened = try XCTUnwrap(running().first)
         XCTAssertNotEqual(reopened.processIdentifier, task.processIdentifier)
         m.prefs.allow(rule, for: nil)
-        wait()
+        eventually { running().isEmpty }
         m.tick()
         XCTAssertTrue(running().isEmpty)
         m.prefs.days = []
-        wait(1.5)
+        eventually { running().first?.isFinishedLaunching == true && m.waiting.isEmpty }
         XCTAssertEqual(running().count, 1)
         XCTAssertTrue(m.waiting.isEmpty)
         for app in running() { app.terminate() }
-        wait()
+        eventually { running().isEmpty }
         let declines = Process()
         declines.executableURL = executable
         declines.arguments = ["--decline"]
         try declines.run()
         defer { m.stop(); if declines.isRunning { declines.terminate() } }
-        wait()
+        eventually { running().first?.isFinishedLaunching == true }
         m.prefs.days = Set(1...7)
         wait()
         m.tick()

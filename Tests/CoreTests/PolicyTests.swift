@@ -1,7 +1,7 @@
 import XCTest
 import Core
 import SwiftUI
-@testable import PromptOffday
+@testable import AIOffDay
 
 final class PolicyTests: XCTestCase {
     func testGate() throws {

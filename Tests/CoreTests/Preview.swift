@@ -1,6 +1,6 @@
 import XCTest
 import SwiftUI
-@testable import PromptOffday
+@testable import AIOffDay
 
 final class Preview: XCTestCase {
     @MainActor func testDashboard() throws {

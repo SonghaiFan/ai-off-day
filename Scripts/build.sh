@@ -8,19 +8,19 @@ bin=$(swift build "${args[@]}" --show-bin-path)
 app="${OUTPUT_DIR:-dist}/AI off day.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
-cp "$bin/PromptOffday" "$app/Contents/MacOS/AI off day"
+cp "$bin/AIOffDay" "$app/Contents/MacOS/AI off day"
 strip -S "$app/Contents/MacOS/AI off day"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>site.songhai.promptoffday</string>
+<key>CFBundleIdentifier</key><string>site.songhai.ai-off-day</string>
 <key>CFBundleDisplayName</key><string>AI off day</string>
 <key>CFBundleName</key><string>AI off day</string>
 <key>CFBundleExecutable</key><string>AI off day</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>0.3.1</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>LSUIElement</key><true/>
