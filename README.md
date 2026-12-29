@@ -1,28 +1,91 @@
-# AI off day · 停问日
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/brand/lockup-dark.svg" />
+    <img src=".github/brand/lockup-light.svg" width="360" alt="AI off day" />
+  </picture>
+</h1>
 
-macOS 14+ 本地菜单栏工具。点击菜单栏圆圈，点选每周需要轻提醒的日期。圆点标记今天，绿色代表选中。默认没有选中任何日期。可随时预览、暂停一小时、取消勾选某个工具或退出。
+<p align="center"><b>A native macOS menu bar app that gives you a moment to reconsider opening an AI tool on days you choose.</b></p>
+<p align="center">一款原生 macOS 菜单栏工具。在你选定的日子里，打开 AI 工具时，给自己几秒钟决定要不要继续。</p>
 
-在「管理工具」中为每个桌面应用选择停问日行为。新应用和旧版配置都默认「只隐藏」。更改对当前停问日立即生效。
+<p align="center"><a href="docs/usage.md">使用说明</a> · <a href="docs/releasing.md">Release guide / 发布指南</a> · <a href="SECURITY.md">Privacy &amp; security / 隐私与安全</a></p>
 
-- **只隐藏**会保留进程和后台任务。正常解除时，仅恢复本次由 AI off day 隐藏的窗口。
-- **退出并恢复**会向正在运行的应用请求正常退出。退出可能中断任务。遇到保存提示或取消时不会强制退出。只记录在请求后 15 秒内观察到退出的应用，超过这个时间仍在等待确认的应用需要手动重新打开。应用退出后，⌘Tab 和 Dock 的运行指示会消失，固定图标和最近使用列表不会被修改。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/preview-dark.png" />
+    <img src="assets/preview.png" width="346" alt="AI off day menu with Tuesday, Thursday and Saturday selected and sample tools" />
+  </picture>
+</p>
 
-暂停、临时允许、取消规则、停问日结束或正常退出 AI off day 时，会尝试重新打开已退出的应用。已运行的应用不会重复启动。恢复列表保存在本机，重启 AI off day 后继续检查。重新打开不保证恢复文档、会话或任务。将「退出并恢复」改回「只隐藏」时，会重新打开并隐藏应用。
+## Quick Start / 本地运行
 
-再次打开选中的应用，鼠标所在屏幕会显示全屏提醒。点击「返回」、按 Esc 或等待 8 秒，会按所选规则隐藏或请求退出该应用，并尝试返回之前的工作应用。也可以单独允许 5 分钟、30 分钟或到本地午夜。菜单栏中可以修改期限或提前结束。期限结束后，若仍在停问日，下一次检测会重新执行所选规则。预览不会修改设置。
+Use macOS 14 or later with Xcode and Swift 5.10 or later. The interface is in Simplified Chinese. No account, API key or third-party package is required.
 
-CLI 仍使用三秒穿透提醒，同一命令冷却 30 分钟。日程、暂停期限、临时允许和规则保存在本机 UserDefaults。没有使用历史、联网请求、代理或命令参数采集。
-
-“管理工具”支持选择 .app 或输入终端可执行进程名。每约三秒通过 sysctl 和 proc_name 对当前用户的终端进程进行快照比较。启动时已存在的进程只列出，不提醒。无终端的后台服务、短命令、仅显示 node/python 或版本号的包装程序可能无法识别。避免直接添加 node 或 python 之类的通用名称。应用前台切换和进程启动均不能证明实际发生了模型调用。此版本不检查浏览器标签、网页资讯或编辑器内部调用。
-
-## 本地构建
-
-在有图形桌面的 Mac 上使用 Xcode 和 Swift 5.10 或更高版本。测试会打开独立测试窗口并显示全屏提醒。
+需要 macOS 14 或更高版本、Xcode 和 Swift 5.10 以上。界面为简体中文，无需账号、API 密钥或第三方依赖。
 
 ```sh
-./Scripts/test.sh
 ./Scripts/build.sh
 open "dist/AI off day.app"
 ```
 
-脚本生成本机架构的 ad hoc 签名应用，未公证。程序不会自行加入登录项。
+No days are selected initially. Use the menu bar circle to preview the reminder before choosing weekdays. Apps hide by default. Opting into quit and restore can interrupt work. Reopening an app may not recover its session.
+
+首次运行默认不选日期。点击菜单栏圆圈可先预览全屏提醒。默认只隐藏窗口。按应用启用「退出并恢复」可能中断工作，重新打开应用不保证恢复原会话。
+
+## Architecture & Structure / 技术栈与目录结构
+
+SwiftUI draws the menu and reminder. AppKit watches foreground changes. A local process snapshot detects new terminal tools by name. These signals cannot confirm that a model was called.
+
+SwiftUI 绘制菜单与提醒，AppKit 监听前台应用切换，终端检测通过本机进程快照匹配名称。检测结果不能证明发生了模型调用。
+
+| Path / 路径 | Responsibility / 职责 |
+| --- | --- |
+| [Sources/Core](Sources/Core) | Weekdays, exceptions and cooldowns / 日程、临时允许与冷却 |
+| [Sources/PromptOffday](Sources/PromptOffday) | Menu, focus, reminders and restoration / 菜单、焦点、全屏提醒与应用恢复 |
+| [Tests](Tests) | Policy tests, dashboard rendering and a disposable Mac app / 规则、界面渲染与独立测试应用 |
+| [Resources](Resources) | Icon Composer source and bundled ICNS / 图标源文件与应用图标 |
+
+## Development & Testing / 开发与测试
+
+Run on an unlocked Mac. The integration tests launch a fixture app, change focus and briefly cover the screen. The preview uses sample data.
+
+请在已解锁的 Mac 上运行。集成测试会启动独立测试应用、切换焦点并短暂显示全屏提醒。预览图使用模拟数据。
+
+```sh
+swift build
+./Scripts/test.sh
+UNIVERSAL=1 OUTPUT_DIR=dist/universal ./Scripts/build.sh
+```
+
+## Contributing / 参与贡献
+
+Fork the repository, branch from `main`, run the checks above and open a pull request with reproduction steps. Use fictional examples for screenshots and process lists.
+
+Fork 仓库，从 `main` 创建分支，运行上述检查，再提交附有复现步骤的 PR。截图与进程列表请使用虚构示例。
+
+## License / 许可证
+
+[MIT](LICENSE) · Songhai Fan
+
+<!-- series-footer:start -->
+
+<p align="center">
+<a href="https://github.com/SonghaiFan/her-os"><picture data-monochrome="her-os"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/her-os-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/her-os.png" width="32" height="32" alt="her-os" title="her-os" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/leftopen"><picture data-monochrome="leftopen"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/leftopen-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/leftopen.png" width="32" height="32" alt="LeftOpen" title="LeftOpen" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/token-flow"><picture data-monochrome="token-flow"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/token-flow-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/token-flow.png" width="32" height="32" alt="Token Flow" title="Token Flow" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/aboard"><picture data-monochrome="aboard"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/aboard-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/aboard.png" width="32" height="32" alt="Aboard" title="Aboard" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/roc-ui"><picture data-monochrome="roc"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/roc-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/roc.png" width="32" height="32" alt="ROC" title="ROC" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/structured-text"><picture data-monochrome="structured-text"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/structured-text-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/structured-text.png" width="32" height="32" alt="Structured Text" title="Structured Text" /></picture></a>&nbsp;
+  <a href="https://github.com/SonghaiFan/tasty-text"><picture data-monochrome="tasty-text"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/tasty-text-dark.png"><img src="https://raw.githubusercontent.com/SonghaiFan/SonghaiFan/main/assets/series/tasty-text.png" width="32" height="32" alt="Tasty Text" title="Tasty Text" /></picture></a>
+</p>
+
+<p align="center"><sub>Franklin series · Made by <a href="https://github.com/SonghaiFan">Songhai Fan</a></sub></p>
+
+<!-- series-footer:end -->
+
+<p align="right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/brand/frank-signature-dark.svg" />
+    <img src=".github/brand/frank-signature-light.svg" width="72" alt="Frank" />
+  </picture>
+</p>

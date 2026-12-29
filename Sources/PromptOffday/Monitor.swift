@@ -171,6 +171,7 @@ final class Monitor: ObservableObject {
             guard self.prefs.restricted(rule, at: Date()) else { return }
             if let duration {
                 self.prefs.allow(rule, for: duration)
+                if !app.isTerminated && !app.isActive { app.activate() }
             } else {
                 let wasActive = app.isActive
                 self.enforce(app)

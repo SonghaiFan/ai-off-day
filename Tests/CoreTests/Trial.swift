@@ -37,9 +37,12 @@ final class Trial: XCTestCase {
         XCTAssertTrue(trial.isHidden)
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication, previous)
         trial.activate()
-        waitForUI()
+        let shownBy = Date().addingTimeInterval(3)
+        while m.hud.panel?.isKeyWindow != true && Date() < shownBy { waitForUI(0.05) }
+        XCTAssertTrue(m.hud.panel?.isKeyWindow == true)
         m.hud.finish(.five)
-        waitForUI()
+        let activeBy = Date().addingTimeInterval(3)
+        while !trial.isActive && Date() < activeBy { waitForUI(0.05) }
         XCTAssertTrue(trial.isActive)
         XCTAssertFalse(m.prefs.restricted(rule, at: Date()))
         m.prefs.allow(rule, for: nil)

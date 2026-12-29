@@ -2,3 +2,11 @@
 dist/
 .DS_Store
 .swiftpm/
+.env*
+*.p12
+*.p8
+*.keychain*
+*.mobileprovision
+*.provisionprofile
+*.dmg
+*.xcresult
