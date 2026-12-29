@@ -1,0 +1,157 @@
+import SwiftUI
+import Core
+
+let moss = Color(red: 0.20, green: 0.43, blue: 0.32)
+struct Banner: View {
+    let name: String
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "circle.lefthalf.filled").font(.title).foregroundStyle(.mint)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("停问日 · " + name).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                Text("这次，先自己试试？").font(.headline)
+            }
+            Spacer()
+        }.padding(18).frame(width: 280).foregroundStyle(.white)
+            .background(Color(red: 0.11, green: 0.18, blue: 0.15), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+struct Dashboard: View {
+    @ObservedObject var model: Monitor
+    @State private var editing = false
+    @State private var command = ""
+    @State private var error = ""
+    private let week = [2,3,4,5,6,7,1]
+    private let labels = ["日","一","二","三","四","五","六"]
+    private var heading: String {
+        if model.paused { return "提醒已暂停" }
+        if model.prefs.days.isEmpty { return "哪几天想自己来？" }
+        return model.active ? "今天，先自己来。" : "今天自由使用"
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                Image(systemName: "circle.lefthalf.filled").foregroundStyle(moss)
+                Text("PromptOffday").fontWeight(.semibold)
+                Spacer()
+                Button(editing ? "完成" : "管理工具") { editing.toggle(); error = "" }
+                    .buttonStyle(.link)
+            }
+            if editing { rules } else { today }
+            Spacer(minLength: 0)
+            Divider()
+            HStack {
+                Button("预览提醒") { model.hud.show("示例提醒") }
+                Spacer()
+                Button("退出") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }.padding(20).frame(width: 346, height: 438).tint(moss)
+    }
+    private var today: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(heading).font(.system(size: 23, weight: .medium, design: .rounded))
+                if model.paused {
+                    Text("恢复时间 " + model.prefs.pausedUntil.formatted(date: .omitted, time: .shortened))
+                } else {
+                    Text("点选每周的停问日。只提醒，不拦截。")
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(week, id: \.self) { day in
+                    let selected = model.prefs.days.contains(day)
+                    let current = day == Calendar.current.component(.weekday, from: model.now)
+                    Button {
+                        if selected { model.prefs.days.remove(day) } else { model.prefs.days.insert(day) }
+                    } label: {
+                        VStack(spacing: 6) {
+                            Text(labels[day-1]).fontWeight(.medium).frame(width: 34,height: 34)
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .background(selected ? moss : Color.secondary.opacity(0.1), in: Circle())
+                            Circle().fill(current ? Color.primary : Color.clear).frame(width: 4,height: 4)
+                        }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("星期" + labels[day-1])
+                        .accessibilityValue(selected ? "停问日" : "自由使用")
+                }
+            }
+            Divider()
+            HStack {
+                Text("正在运行").fontWeight(.medium)
+                Spacer()
+                Text(model.available ? "仅表示进程存在" : "终端检测不可用").font(.caption).foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    if model.running.isEmpty { Text("暂未检测到匹配工具").foregroundStyle(.secondary) }
+                    ForEach(model.prefs.rules.filter { model.running.contains($0.id) }) { rule in
+                        HStack {
+                            Image(systemName: rule.kind == .cli ? "terminal" : "macwindow").frame(width: 18)
+                            Text(rule.title).lineLimit(1)
+                            Spacer()
+                            if model.prefs.ignored.contains(rule.id) { Image(systemName: "bell.slash") }
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(height: 74)
+            Button {
+                model.prefs.pausedUntil = model.paused ? .distantPast : Date().addingTimeInterval(3600)
+            } label: {
+                Text(model.paused ? "恢复提醒" : "暂停提醒一小时").frame(maxWidth: .infinity)
+            }.controlSize(.large).disabled(!model.active && !model.paused)
+        }
+    }
+    private var rules: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("选择停问日要提醒的工具").font(.headline)
+            ScrollView {
+                VStack(spacing: 9) {
+                    ForEach(model.prefs.rules) { rule in
+                        HStack {
+                            Toggle(rule.title, isOn: Binding(get: { !model.prefs.ignored.contains(rule.id) }, set: { enabled in
+                                if enabled { model.prefs.ignored.remove(rule.id) } else { model.prefs.ignored.insert(rule.id) }
+                            })).lineLimit(1)
+                            Spacer()
+                            Text(rule.kind == .cli ? "CLI" : "App").font(.caption).foregroundStyle(.secondary)
+                            if model.prefs.custom.contains(rule) {
+                                Button {
+                                    model.prefs.custom.removeAll { $0 == rule }
+                                    model.prefs.ignored.remove(rule.id)
+                                } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help("移除")
+                            }
+                        }.help(rule.key)
+                    }
+                }.padding(.trailing, 8)
+            }.frame(height: 170)
+            Divider()
+            HStack {
+                TextField("终端进程名", text: $command).onSubmit(addCommand)
+                Button("添加", action: addCommand)
+                Button("选择 App…", action: addApp)
+            }
+            Text(error.isEmpty ? "仅匹配进程名，不读取命令参数。" : error)
+                .foregroundStyle(error.isEmpty ? Color.secondary : Color.red).font(.caption)
+        }
+    }
+    private func add(_ rule: Rule) {
+        guard !model.prefs.rules.contains(where: { $0.id == rule.id }) else { error = "工具已在列表中"; return }
+        model.prefs.custom.append(rule)
+        error = ""
+    }
+    private func addCommand() {
+        let key = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.contains("/"), !key.contains(where: \.isWhitespace) else {
+            error = "请输入进程名，例如 aider"; return
+        }
+        add(Rule(.cli,key,key))
+        command = ""
+    }
+    private func addApp() {
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.application]
+        picker.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        guard let id = Bundle(url: url)?.bundleIdentifier else { error = "无法识别应用"; return }
+        add(Rule(.app,id,url.deletingPathExtension().lastPathComponent))
+    }
+}

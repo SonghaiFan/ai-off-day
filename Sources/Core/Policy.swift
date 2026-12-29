@@ -1,0 +1,59 @@
+import Foundation
+
+public struct Rule: Codable, Identifiable, Equatable {
+    public enum Kind: String, Codable { case app, cli }
+    public let kind: Kind
+    public let key: String
+    public let title: String
+    public var id: String { kind.rawValue + "/" + key }
+    public init(_ kind: Kind, _ key: String, _ title: String) {
+        self.kind = kind
+        self.key = key
+        self.title = title
+    }
+    public static let defaults: [Rule] = [
+        Rule(.app, "com.openai.chat", "ChatGPT"),
+        Rule(.app, "com.openai.codex", "Codex / ChatGPT"),
+        Rule(.app, "com.anthropic.claudefordesktop", "Claude"),
+        Rule(.app, "com.deepseek.dsh", "DeepSeek Harness"),
+        Rule(.app, "com.t3tools.t3code", "T3 Code"),
+        Rule(.cli, "codex", "Codex CLI"),
+        Rule(.cli, "claude", "Claude Code"),
+        Rule(.cli, "gemini", "Gemini CLI"),
+        Rule(.cli, "aider", "Aider"),
+        Rule(.cli, "opencode", "OpenCode")
+    ]
+}
+
+public struct Preferences: Codable {
+    public var days: Set<Int> = []
+    public var ignored: Set<String> = []
+    public var custom: [Rule] = []
+    public var pausedUntil = Date.distantPast
+    public init() {}
+    public var rules: [Rule] { Rule.defaults + custom }
+    public func scheduled(_ date: Date, calendar: Calendar = .current) -> Bool {
+        days.contains(calendar.component(.weekday, from: date))
+    }
+}
+
+public struct Gate {
+    private var previous: Set<String>?
+    private var last = [String: Date]()
+    public init() {}
+
+    // Only newly observed terminal processes count. Background helpers never enter this set.
+    public mutating func launches(_ processes: [String: String]) -> Set<String> {
+        defer { previous = Set(processes.keys) }
+        guard let previous else { return [] }
+        return Set(processes.filter { !previous.contains($0.key) }.values)
+    }
+
+    public mutating func remind(_ rule: Rule, _ prefs: Preferences, now: Date = Date()) -> Bool {
+        guard prefs.scheduled(now), now >= prefs.pausedUntil,
+              !prefs.ignored.contains(rule.id),
+              now.timeIntervalSince(last[rule.id] ?? .distantPast) >= 1800 else { return false }
+        last[rule.id] = now
+        return true
+    }
+}
