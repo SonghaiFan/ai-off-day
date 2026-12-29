@@ -1,7 +1,7 @@
 import SwiftUI
 import Core
 
-let moss = Color(red: 0.20, green: 0.43, blue: 0.32)
+
 struct FullScreenReminder: View {
     let name: String
     let interactive: Bool
@@ -13,37 +13,45 @@ struct FullScreenReminder: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let size = min(64, max(30, geometry.size.width / 26))
+            let size = min(64, max(25, min(geometry.size.width / 19, geometry.size.height / 11)))
             ZStack {
-                Color(red: 0.045, green: 0.105, blue: 0.085).opacity(0.9)
-                VStack(spacing: size * 0.54) {
-                    HStack(spacing: 9) {
-                        Image(systemName: "circle.lefthalf.filled")
-                        Text("AI off day")
+                Color(red: 0.025, green: 0.062, blue: 0.145).opacity(0.94)
+                VStack(spacing: size * 0.55) {
+                    HStack(spacing: size * 0.44) {
+                        SignMark().frame(width: size * 2.6)
+                        VStack(alignment: .leading, spacing: size * 0.16) {
+                            Text("AI 今日休班")
+                                .font(.system(size: size, weight: .bold))
+                            HStack(spacing: size * 0.18) {
+                                Image(systemName: "arrow.turn.up.left")
+                                Text("请走人工通道")
+                            }.font(.system(size: size * 0.5, weight: .medium))
+                        }
                     }
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(Color(red: 0.69, green: 0.88, blue: 0.76))
-
-                    Text("这次，先自己试试？")
-                        .font(.system(size: size, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(name)
-                        .font(.system(size: 18))
-                        .foregroundStyle(.white.opacity(0.76))
+                    .foregroundStyle(.white)
+                    .padding(size * 0.5)
+                    .background(signBlue, in: RoundedRectangle(cornerRadius: size * 0.38))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: size * 0.28)
+                            .strokeBorder(.white, lineWidth: max(2, size * 0.05)).padding(size * 0.11)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text("AI off day   /   " + name)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.84))
                         .lineLimit(1).truncationMode(.middle)
 
                     if interactive {
                         VStack(spacing: 18) {
-                            HStack(spacing: 12) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: geometry.size.width < 650 ? 2 : 4), spacing: 10) {
                                 Button(quits ? "退出应用并返回" : "返回") { choose(nil) }
-                                    .buttonStyle(.borderedProminent).tint(moss)
+                                    .buttonStyle(.borderedProminent).tint(signBlue)
                                     .keyboardShortcut(.cancelAction)
                                 ForEach(Allowance.allCases, id: \.self) { option in
                                     Button("允许 " + option.rawValue) { choose(option) }
                                         .buttonStyle(.bordered)
                                 }
-                            }.controlSize(.large).environment(\.colorScheme, .dark)
+                            }.frame(maxWidth: 610).controlSize(.large).environment(\.colorScheme, .dark)
                             Text("按 Esc 或等待 " + String(Int(duration)) + (quits ? " 秒后退出应用并返回" : " 秒后自动返回"))
                                 .foregroundStyle(.white.opacity(0.72))
                         }
@@ -73,15 +81,15 @@ struct Dashboard: View {
     private let week = [2,3,4,5,6,7,1]
     private let labels = ["日","一","二","三","四","五","六"]
     private var heading: String {
-        if model.paused { return "提醒已暂停" }
-        if model.prefs.days.isEmpty { return "哪几天想自己来？" }
-        return model.active ? "今天，先自己来。" : "今天自由使用"
+        if model.paused { return "临时放行" }
+        if model.prefs.days.isEmpty { return "哪几天让 AI 休班？" }
+        return model.active ? "AI 今日休班" : "今天正常通行"
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
-                Image(systemName: "circle.lefthalf.filled").foregroundStyle(moss)
-                Text("AI off day").fontWeight(.semibold)
+                if editing { SignMark().frame(width: 26) }
+                Text("AI off day").font(.system(size: 17, weight: .bold))
                 Spacer()
                 Button(editing ? "完成" : "管理工具") { editing.toggle(); error = "" }
                     .buttonStyle(.link)
@@ -94,18 +102,26 @@ struct Dashboard: View {
                 Spacer()
                 Button("退出") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
-        }.padding(20).frame(width: 346, height: 438).tint(moss)
+        }.padding(20).frame(width: 356, height: 476).tint(signBlue)
     }
     private var today: some View {
         VStack(alignment: .leading, spacing: 15) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(heading).font(.system(size: 23, weight: .medium, design: .rounded))
-                if model.paused {
-                    Text("恢复时间 " + model.prefs.pausedUntil.formatted(date: .omitted, time: .shortened))
-                } else {
-                    Text("停问日按应用设置执行，可临时允许。")
+            HStack(spacing: 12) {
+                SignMark().frame(width: 65)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(heading).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    if model.paused {
+                        Text("恢复时间 " + model.prefs.pausedUntil.formatted(date: .omitted, time: .shortened))
+                    } else if model.active {
+                        Label("请走人工通道", systemImage: "arrow.turn.up.left")
+                    } else {
+                        Text("点选下方日期，设置每周停问日")
+                    }
                 }
-            }
+                Spacer(minLength: 0)
+            }.foregroundStyle(.white).padding(12)
+                .background(signBlue, in: RoundedRectangle(cornerRadius: 13))
+                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 1.5).padding(4) }
             HStack(spacing: 0) {
                 ForEach(week, id: \.self) { day in
                     let selected = model.prefs.days.contains(day)
@@ -116,7 +132,7 @@ struct Dashboard: View {
                         VStack(spacing: 6) {
                             Text(labels[day-1]).fontWeight(.medium).frame(width: 34,height: 34)
                                 .foregroundStyle(selected ? Color.white : Color.primary)
-                                .background(selected ? moss : Color.secondary.opacity(0.1), in: Circle())
+                                .background(selected ? signBlue : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                             Circle().fill(current ? Color.primary : Color.clear).frame(width: 4,height: 4)
                         }.frame(maxWidth: .infinity).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("星期" + labels[day-1])

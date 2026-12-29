@@ -18,10 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func refresh() {
-        let name = model.paused ? "pause.circle" : model.active ? "circle.lefthalf.filled" : "circle"
+        let state: RoadSign.State = model.paused ? .paused : model.active ? .off : .available
         let title = "AI off day · " + (model.paused ? "已暂停" : model.active ? "停问日" : "自由使用")
         if item.button?.toolTip == title { return }
-        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "AI off day")
+        item.button?.image = RoadSign.template(state)
         item.button?.toolTip = title
     }
     @objc func toggle() {

@@ -5,10 +5,15 @@
   </picture>
 </h1>
 
-<p align="center"><b>A native macOS menu bar app that gives you a moment to reconsider opening an AI tool on days you choose.</b></p>
-<p align="center">一款原生 macOS 菜单栏工具。在你选定的日子里，打开 AI 工具时，给自己几秒钟决定要不要继续。</p>
+<p align="center"><b>AI is off duty. Take the human lane.</b><br/>AI 今日休班，请走人工通道。</p>
 
-<p align="center"><a href="docs/usage.md">使用说明</a> · <a href="docs/releasing.md">Release guide / 发布指南</a> · <a href="SECURITY.md">Privacy &amp; security / 隐私与安全</a></p>
+![AI off day — Human lane](assets/human-lane.png)
+
+Choose a few days each week to write your own emails, read or code. When you open a selected AI app, a blue road sign points you back to your work. Need a hand? Let it through for five minutes, half an hour or the rest of the day.
+
+每周挑几天，自己写邮件、读文章、敲代码。到了停问日，这款 macOS 菜单栏工具会在你打开选定的 AI 应用时竖起一块蓝色路牌。想继续用？可以放行 5 分钟、30 分钟，或直到今天结束。
+
+<p align="center"><a href="docs/usage.md">使用说明</a> · <a href="docs/brand.md">Brand / 品牌素材</a> · <a href="docs/releasing.md">Release guide / 发布指南</a> · <a href="SECURITY.md">Privacy &amp; security / 隐私与安全</a></p>
 
 <p align="center">
   <picture>
@@ -28,9 +33,9 @@ Use macOS 14 or later with Xcode and Swift 5.10 or later. The interface is in Si
 open "dist/AI off day.app"
 ```
 
-No days are selected initially. Use the menu bar circle to preview the reminder before choosing weekdays. Apps hide by default. Opting into quit and restore can interrupt work. Reopening an app may not recover its session.
+No days are selected initially. Use the menu bar icon to preview the reminder before choosing weekdays. Apps hide by default. Opting into quit and restore can interrupt work. Reopening an app may not recover its session.
 
-首次运行默认不选日期。点击菜单栏圆圈可先预览全屏提醒。默认只隐藏窗口。按应用启用「退出并恢复」可能中断工作，重新打开应用不保证恢复原会话。
+首次运行默认不选日期。点击菜单栏人头像可先预览全屏提醒。默认只隐藏窗口。按应用启用「退出并恢复」可能中断工作，重新打开应用不保证恢复原会话。
 
 ## Architecture & Structure / 技术栈与目录结构
 

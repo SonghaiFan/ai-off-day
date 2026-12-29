@@ -19,7 +19,7 @@ final class Preview: XCTestCase {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.contentView = view
             view.layoutSubtreeIfNeeded()
-            XCTAssertEqual(view.bounds.size, CGSize(width: 346, height: 438))
+            XCTAssertEqual(view.bounds.size, CGSize(width: 356, height: 476))
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: bitmap)
             if ProcessInfo.processInfo.environment["EXPORT_PREVIEWS"] == "1" {
@@ -28,6 +28,40 @@ final class Preview: XCTestCase {
                 let file = dark ? "preview-dark.png" : "preview.png"
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                     .write(to: root.appendingPathComponent("assets/" + file))
+            }
+        }
+    }
+}
+
+extension Preview {
+    @MainActor func testBrand() throws {
+        _ = NSApplication.shared
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let exporting = ProcessInfo.processInfo.environment["EXPORT_PREVIEWS"] == "1"
+        XCTAssertFalse(RoadSign.artwork.isTemplate)
+        for state in RoadSign.State.allCases {
+            let icon = RoadSign.template(state)
+            XCTAssertTrue(icon.isTemplate)
+            XCTAssertEqual(icon.size, NSSize(width: 20, height: 18))
+            XCTAssertNotNil(icon.tiffRepresentation)
+        }
+        let reminder = FullScreenReminder(name: "Claude", interactive: true, quits: false,
+                                          duration: HUD.decisionTime) { _ in }
+        for size in [CGSize(width: 1120, height: 650), CGSize(width: 540, height: 440)] {
+            let view = NSHostingView(rootView: reminder.frame(width: size.width, height: size.height)
+                .background(Color.black))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(view.bounds.size, size)
+            if exporting {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent("dist/brand"), withIntermediateDirectories: true)
+                let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: image)
+                let path = size.width > 600 ? "assets/reminder.png" : "dist/brand/narrow.png"
+                try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: root.appendingPathComponent(path))
             }
         }
     }
