@@ -31,6 +31,14 @@ public struct Preferences: Codable {
     public var custom: [Rule] = []
     public var pausedUntil = Date.distantPast
     public var allowedUntil: [String: Date]?
+    public var quitRules: Set<String>?
+    public func quits(_ rule: Rule) -> Bool { rule.kind == .app && quitRules?.contains(rule.id) == true }
+    public mutating func setQuit(_ enabled: Bool, for rule: Rule) {
+        guard rule.kind == .app else { return }
+        var ids = quitRules ?? []
+        if enabled { ids.insert(rule.id) } else { ids.remove(rule.id) }
+        quitRules = ids
+    }
     public init() {}
     public var rules: [Rule] { Rule.defaults + custom }
     public func scheduled(_ date: Date, calendar: Calendar = .current) -> Bool {

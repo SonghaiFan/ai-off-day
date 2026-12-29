@@ -5,6 +5,7 @@ let moss = Color(red: 0.20, green: 0.43, blue: 0.32)
 struct FullScreenReminder: View {
     let name: String
     let interactive: Bool
+    let quits: Bool
     let duration: TimeInterval
     let choose: (Allowance?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,7 +36,7 @@ struct FullScreenReminder: View {
                     if interactive {
                         VStack(spacing: 18) {
                             HStack(spacing: 12) {
-                                Button("返回") { choose(nil) }
+                                Button(quits ? "退出应用并返回" : "返回") { choose(nil) }
                                     .buttonStyle(.borderedProminent).tint(moss)
                                     .keyboardShortcut(.cancelAction)
                                 ForEach(Allowance.allCases, id: \.self) { option in
@@ -43,7 +44,7 @@ struct FullScreenReminder: View {
                                         .buttonStyle(.bordered)
                                 }
                             }.controlSize(.large).environment(\.colorScheme, .dark)
-                            Text("按 Esc 返回 · " + String(Int(duration)) + " 秒后自动返回")
+                            Text("按 Esc 或等待 " + String(Int(duration)) + (quits ? " 秒后退出应用并返回" : " 秒后自动返回"))
                                 .foregroundStyle(.white.opacity(0.72))
                         }
                     }
@@ -102,7 +103,7 @@ struct Dashboard: View {
                 if model.paused {
                     Text("恢复时间 " + model.prefs.pausedUntil.formatted(date: .omitted, time: .shortened))
                 } else {
-                    Text("停问日自动隐藏应用，可临时允许。")
+                    Text("停问日按应用设置执行，可临时允许。")
                 }
             }
             HStack(spacing: 0) {
@@ -124,9 +125,13 @@ struct Dashboard: View {
             }
             Divider()
             HStack {
-                Text("运行中与临时允许").fontWeight(.medium)
+                Text("应用与终端").fontWeight(.medium)
                 Spacer()
-                Text(model.available ? "仅表示进程存在" : "终端检测不可用").font(.caption).foregroundStyle(.secondary)
+                if !model.failed.isEmpty {
+                    Button("恢复失败，重试") { model.retryRestore() }.buttonStyle(.link)
+                } else if !model.available {
+                    Text("终端检测不可用").font(.caption).foregroundStyle(.secondary)
+                }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
@@ -136,6 +141,9 @@ struct Dashboard: View {
                             Image(systemName: rule.kind == .cli ? "terminal" : "macwindow").frame(width: 18)
                             Text(rule.title).lineLimit(1)
                             Spacer()
+                            if model.waiting.contains(rule.key) {
+                                Text("待恢复").font(.caption).foregroundStyle(.secondary)
+                            }
                             if model.prefs.ignored.contains(rule.id) {
                                 Image(systemName: "bell.slash")
                             } else if rule.kind == .app {
@@ -168,11 +176,12 @@ struct Dashboard: View {
         return end
     }
     private var visibleRules: [Rule] {
-        model.prefs.rules.filter { model.running.contains($0.id) || granted($0) != nil }
+        model.prefs.rules.filter { model.running.contains($0.id) || granted($0) != nil || model.waiting.contains($0.key) }
     }
     private var rules: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("停问日隐藏应用，CLI 仅提醒").font(.headline)
+            Text("停问日的应用行为").font(.headline)
+            Text("退出可能中断任务。恢复会重新打开应用，原会话不一定保留。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(spacing: 9) {
                     ForEach(model.prefs.rules) { rule in
@@ -181,18 +190,33 @@ struct Dashboard: View {
                                 if enabled { model.prefs.ignored.remove(rule.id) } else { model.prefs.ignored.insert(rule.id) }
                             })).lineLimit(1)
                             Spacer()
-                            Text(rule.kind == .cli ? "CLI" : "App").font(.caption).foregroundStyle(.secondary)
+                            if rule.kind == .app {
+                                Picker("停问日行为", selection: Binding(
+                                    get: { model.prefs.quits(rule) },
+                                    set: { model.prefs.setQuit($0, for: rule) }
+                                )) {
+                                    Text("只隐藏").tag(false)
+                                    Text("退出并恢复").tag(true)
+                                }.labelsHidden().frame(width: 112)
+                                    .disabled(model.prefs.ignored.contains(rule.id))
+                                    .accessibilityLabel(rule.title + " 的停问日行为")
+                            } else {
+                                Text("CLI · 仅提醒").font(.caption).foregroundStyle(.secondary)
+                            }
                             if model.prefs.custom.contains(rule) {
                                 Button {
-                                    model.prefs.allow(rule, for: nil)
-                                    model.prefs.custom.removeAll { $0 == rule }
-                                    model.prefs.ignored.remove(rule.id)
+                                    var prefs = model.prefs
+                                    prefs.custom.removeAll { $0 == rule }
+                                    prefs.ignored.remove(rule.id)
+                                    prefs.allow(rule, for: nil)
+                                    prefs.setQuit(false, for: rule)
+                                    model.prefs = prefs
                                 } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help("移除")
                             }
                         }.help(rule.key)
                     }
                 }.padding(.trailing, 8)
-            }.frame(height: 170)
+            }.frame(height: 150)
             Divider()
             HStack {
                 TextField("终端进程名", text: $command).onSubmit(addCommand)
@@ -222,6 +246,9 @@ struct Dashboard: View {
         picker.directoryURL = URL(fileURLWithPath: "/Applications")
         guard picker.runModal() == .OK, let url = picker.url else { return }
         guard let id = Bundle(url: url)?.bundleIdentifier else { error = "无法识别应用"; return }
+        guard id != Bundle.main.bundleIdentifier, id != "com.apple.finder" else {
+            error = "无法管理此应用"; return
+        }
         add(Rule(.app,id,url.deletingPathExtension().lastPathComponent))
     }
 }

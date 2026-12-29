@@ -44,6 +44,10 @@ final class Monitor: ObservableObject {
     private var timer: Timer?
     private var started = false
     private var restricted = Set<String>()
+    private var quitTargets = Set<String>()
+    private let restoration: Restoration
+    @Published private(set) var waiting = Set<String>()
+    @Published private(set) var failed = Set<String>()
     private var hidden = [pid_t: NSRunningApplication]()
     private var previous: NSRunningApplication?
     private var pending: NSRunningApplication?
@@ -51,15 +55,23 @@ final class Monitor: ObservableObject {
     var active: Bool { prefs.scheduled(now) && !paused }
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        restoration = Restoration(defaults: defaults)
         prefs = defaults.data(forKey: "schedule").flatMap {
             try? JSONDecoder().decode(Preferences.self, from: $0)
         } ?? Preferences()
     }
     func start() {
         started = true
+        restoration.onOpened = { [weak self] app, wasHidden in
+            guard let self else { return }
+            if wasHidden { app.hide() }
+            if self.restricted.contains(app.bundleIdentifier ?? "") { self.enforce(app) }
+            self.waiting = self.restoration.waiting
+        }
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(focus), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         center.addObserver(self, selector: #selector(resume), name: NSWorkspace.didWakeNotification, object: nil)
+        center.addObserver(self, selector: #selector(terminated), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         tick()
         if let app = NSWorkspace.shared.frontmostApplication, eligible(app) { previous = app }
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.tick() }
@@ -72,7 +84,14 @@ final class Monitor: ObservableObject {
         hud.close()
         pending = nil
         restricted.removeAll()
+        quitTargets.removeAll()
         restore()
+        // Let Launch Services accept pending restores before this menu-bar process exits.
+        let deadline = Date().addingTimeInterval(2)
+        while restoration.busy && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            restore()
+        }
     }
     @objc private func resume() {
         _ = gate.launches(Terminal.snapshot() ?? [:])
@@ -88,7 +107,22 @@ final class Monitor: ObservableObject {
         hidden[app.processIdentifier] = app
         app.hide()
     }
+    private func enforce(_ app: NSRunningApplication) {
+        if quitTargets.contains(app.bundleIdentifier ?? ""),
+           restoration.request(app, wasHidden: app.isHidden && hidden[app.processIdentifier] == nil) { return }
+        hide(app)
+    }
+    @objc private func terminated(_ note: Notification) {
+        if started { restore() }
+    }
+    func retryRestore() {
+        restoration.retry()
+        restore()
+    }
     private func restore() {
+        restoration.reconcile(keepClosed: quitTargets)
+        waiting = restoration.waiting
+        failed = restoration.failures
         for (pid, app) in hidden {
             if app.isTerminated || !restricted.contains(app.bundleIdentifier ?? "") {
                 hidden.removeValue(forKey: pid)
@@ -100,16 +134,18 @@ final class Monitor: ObservableObject {
     private func reconcile() {
         now = Date()
         let old = restricted
+        let oldQuit = quitTargets
         restricted = Set(prefs.rules.filter { $0.kind == .app && prefs.restricted($0, at: now) }.map(\.key))
+        quitTargets = Set(prefs.rules.filter { prefs.quits($0) && restricted.contains($0.key) }.map(\.key))
         if let app = pending, app.isTerminated || !restricted.contains(app.bundleIdentifier ?? "") {
             pending = nil
             hud.close()
         }
         restore()
-        let added = restricted.subtracting(old)
+        let added = restricted.subtracting(old).union(quitTargets.subtracting(oldQuit))
         if !added.isEmpty {
-            for app in NSWorkspace.shared.runningApplications where added.contains(app.bundleIdentifier ?? "") {
-                hide(app)
+            for app in NSWorkspace.shared.runningApplications where added.contains(app.bundleIdentifier ?? "") && app != pending {
+                enforce(app)
             }
         }
     }
@@ -120,15 +156,16 @@ final class Monitor: ObservableObject {
             if target == app { return }
             pending = nil
             hud.close()
-            hide(target)
+            enforce(target)
         }
         guard let rule = prefs.rules.first(where: { $0.kind == .app && $0.key == app.bundleIdentifier }),
               prefs.restricted(rule, at: Date()) else {
             if eligible(app) { previous = app }
             return
         }
+        guard !restoration.isRequesting(rule.key) else { return }
         pending = app
-        hud.show(rule.title, interactive: true) { [weak self] duration in
+        hud.show(rule.title, interactive: true, quits: prefs.quits(rule)) { [weak self] duration in
             guard let self, self.pending == app else { return }
             self.pending = nil
             guard self.prefs.restricted(rule, at: Date()) else { return }
@@ -136,7 +173,7 @@ final class Monitor: ObservableObject {
                 self.prefs.allow(rule, for: duration)
             } else {
                 let wasActive = app.isActive
-                self.hide(app)
+                self.enforce(app)
                 if wasActive, let last = self.previous, self.eligible(last) { last.activate() }
             }
         }

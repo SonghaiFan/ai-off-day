@@ -106,3 +106,18 @@ extension PolicyTests {
         XCTAssertEqual(choices, [nil, .five])
     }
 }
+
+extension PolicyTests {
+    func testQuitRequiresExplicitPerAppChoice() throws {
+        var prefs = try JSONDecoder().decode(Preferences.self, from: Data(
+            #"{"days":[1],"ignored":[],"custom":[],"pausedUntil":0}"#.utf8))
+        XCTAssertFalse(prefs.rules.contains(where: prefs.quits))
+        let first = prefs.rules[0]
+        prefs.setQuit(true, for: first)
+        prefs.setQuit(true, for: Rule(.cli, "codex", "Codex"))
+        let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
+        XCTAssertEqual(saved.rules.filter(saved.quits), [first])
+        prefs.setQuit(false, for: first)
+        XCTAssertFalse(prefs.quits(first))
+    }
+}

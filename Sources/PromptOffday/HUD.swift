@@ -28,7 +28,7 @@ final class HUD {
         close()
         action?(selection)
     }
-    func show(_ name: String, interactive: Bool = false, action: ((Allowance?) -> Void)? = nil) {
+    func show(_ name: String, interactive: Bool = false, quits: Bool = false, action: ((Allowance?) -> Void)? = nil) {
         close()
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         guard let frame = screen?.frame else { action?(nil); return }
@@ -46,7 +46,7 @@ final class HUD {
         window.onEscape = { [weak self] in self?.finish(nil) }
         let seconds = interactive ? Self.decisionTime : Self.duration
         window.contentView = NSHostingView(rootView: FullScreenReminder(name: name, interactive: interactive,
-            duration: seconds) { [weak self, weak window] selection in
+            quits: quits, duration: seconds) { [weak self, weak window] selection in
                 guard self?.panel === window else { return }
                 self?.finish(selection)
             })
