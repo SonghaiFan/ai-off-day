@@ -2,18 +2,47 @@ import SwiftUI
 import Core
 
 let moss = Color(red: 0.20, green: 0.43, blue: 0.32)
-struct Banner: View {
+struct FullScreenReminder: View {
     let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var elapsed = false
+
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "circle.lefthalf.filled").font(.title).foregroundStyle(.mint)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("停问日 · " + name).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                Text("这次，先自己试试？").font(.headline)
+        GeometryReader { geometry in
+            let size = min(64, max(30, geometry.size.width / 26))
+            ZStack {
+                Color(red: 0.045, green: 0.105, blue: 0.085).opacity(0.9)
+                VStack(spacing: size * 0.54) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "circle.lefthalf.filled")
+                        Text("AI off day")
+                    }
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(Color(red: 0.69, green: 0.88, blue: 0.76))
+
+                    Text("这次，先自己试试？")
+                        .font(.system(size: size, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(name)
+                        .font(.system(size: 18))
+                        .foregroundStyle(.white.opacity(0.76))
+                        .lineLimit(1).truncationMode(.middle)
+
+                    if !reduceMotion {
+                        Capsule().fill(.white.opacity(0.18))
+                            .overlay {
+                                Capsule().fill(.white.opacity(0.8))
+                                    .scaleEffect(x: elapsed ? 0 : 1, anchor: .leading)
+                            }
+                            .frame(width: 120, height: 2)
+                            .onAppear {
+                                withAnimation(.linear(duration: HUD.duration)) { elapsed = true }
+                            }
+                    }
+                }.padding(24)
             }
-            Spacer()
-        }.padding(18).frame(width: 280).foregroundStyle(.white)
-            .background(Color(red: 0.11, green: 0.18, blue: 0.15), in: RoundedRectangle(cornerRadius: 18))
+        }.ignoresSafeArea()
     }
 }
 
@@ -33,7 +62,7 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
                 Image(systemName: "circle.lefthalf.filled").foregroundStyle(moss)
-                Text("PromptOffday").fontWeight(.semibold)
+                Text("AI off day").fontWeight(.semibold)
                 Spacer()
                 Button(editing ? "完成" : "管理工具") { editing.toggle(); error = "" }
                     .buttonStyle(.link)
@@ -42,7 +71,7 @@ struct Dashboard: View {
             Spacer(minLength: 0)
             Divider()
             HStack {
-                Button("预览提醒") { model.hud.show("示例提醒") }
+                Button("预览全屏提醒") { model.hud.show("示例提醒") }
                 Spacer()
                 Button("退出") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
             }

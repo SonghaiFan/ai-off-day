@@ -57,8 +57,12 @@ final class PolicyTests: XCTestCase {
         let app = NSApplication.shared
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let hud = HUD()
-        hud.show("PromptOffday · 测试")
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)
+        hud.show("全屏提醒测试")
         let panel = try XCTUnwrap(app.windows.compactMap { $0 as? NSPanel }.first { $0.isVisible && $0.ignoresMouseEvents })
+        XCTAssertEqual(panel.frame, screen.frame)
+        XCTAssertEqual(panel.contentView?.bounds.size, screen.frame.size)
+        XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
         XCTAssertFalse(panel.isKeyWindow)
         XCTAssertEqual(front, NSWorkspace.shared.frontmostApplication?.processIdentifier)
         RunLoop.current.run(until: Date().addingTimeInterval(3.3))

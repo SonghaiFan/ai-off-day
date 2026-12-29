@@ -18,9 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func refresh() {
         let name = model.paused ? "pause.circle" : model.active ? "circle.lefthalf.filled" : "circle"
-        let title = "PromptOffday · " + (model.paused ? "已暂停" : model.active ? "停问日" : "自由使用")
+        let title = "AI off day · " + (model.paused ? "已暂停" : model.active ? "停问日" : "自由使用")
         if item.button?.toolTip == title { return }
-        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "PromptOffday")
+        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "AI off day")
         item.button?.toolTip = title
     }
     @objc func toggle() {

@@ -81,28 +81,33 @@ final class Monitor: ObservableObject {
 }
 
 final class HUD {
+    static let duration: TimeInterval = 3
     private var panel: NSPanel?
     private var dismiss: Timer?
     func show(_ name: String) {
         dismiss?.invalidate()
         panel?.orderOut(nil)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-        guard let frame = screen?.visibleFrame else { return }
-        let view = NSHostingView(rootView: Banner(name: name))
-        let window = NSPanel(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+        guard let frame = screen?.frame else { return }
+        let view = NSHostingView(rootView: FullScreenReminder(name: name))
+        let window = NSPanel(contentRect: frame,
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.backgroundColor = .clear
         window.isOpaque = false
-        window.hasShadow = true
+        window.hasShadow = false
+        window.hidesOnDeactivate = false
         window.ignoresMouseEvents = true
-        window.level = .floating
+        window.level = .screenSaver
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         window.contentView = view
-        window.setFrameTopLeftPoint(NSPoint(x: frame.maxX - window.frame.width - 18, y: frame.maxY - 16))
+        window.setFrame(frame, display: true)
         window.orderFrontRegardless()
         panel = window
-        dismiss = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak window] _ in
+        let timer = Timer(timeInterval: Self.duration, repeats: false) { [weak self, weak window] _ in
             window?.orderOut(nil)
+            if self?.panel === window { self?.panel = nil }
         }
+        dismiss = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 }
