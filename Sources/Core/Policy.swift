@@ -30,6 +30,7 @@ public struct Preferences: Codable {
     public var ignored: Set<String> = []
     public var custom: [Rule] = []
     public var pausedUntil = Date.distantPast
+    public var allowedUntil: [String: Date]?
     public init() {}
     public var rules: [Rule] { Rule.defaults + custom }
     public func scheduled(_ date: Date, calendar: Calendar = .current) -> Bool {
@@ -50,10 +51,33 @@ public struct Gate {
     }
 
     public mutating func remind(_ rule: Rule, _ prefs: Preferences, now: Date = Date()) -> Bool {
-        guard prefs.scheduled(now), now >= prefs.pausedUntil,
-              !prefs.ignored.contains(rule.id),
+        guard prefs.restricted(rule, at: now),
               now.timeIntervalSince(last[rule.id] ?? .distantPast) >= 1800 else { return false }
         last[rule.id] = now
         return true
+    }
+}
+
+public enum Allowance: String, CaseIterable {
+    case five = "5 分钟", thirty = "30 分钟", today = "今天剩余时间"
+
+    public func end(from start: Date, calendar: Calendar = .current) -> Date {
+        switch self {
+        case .five: return start.addingTimeInterval(300)
+        case .thirty: return start.addingTimeInterval(1800)
+        case .today: return calendar.dateInterval(of: .day, for: start)!.end
+        }
+    }
+}
+
+extension Preferences {
+    public func restricted(_ rule: Rule, at date: Date) -> Bool {
+        scheduled(date) && date >= pausedUntil && !ignored.contains(rule.id)
+            && (allowedUntil?[rule.id] ?? .distantPast) <= date
+    }
+    public mutating func allow(_ rule: Rule, for duration: Allowance?, now: Date = Date()) {
+        var grants = (allowedUntil ?? [:]).filter { $0.value > now }
+        grants[rule.id] = duration?.end(from: now)
+        allowedUntil = grants
     }
 }

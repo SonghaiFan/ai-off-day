@@ -69,3 +69,40 @@ final class PolicyTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 }
+
+extension PolicyTests {
+    func testPerApplicationGrants() throws {
+        var prefs = Preferences()
+        prefs.days = Set(1...7)
+        let a = Rule.defaults[0], b = Rule.defaults[1]
+        let start = Date()
+        prefs.allow(a, for: .five, now: start)
+        XCTAssertFalse(prefs.restricted(a, at: start.addingTimeInterval(299)))
+        XCTAssertTrue(prefs.restricted(b, at: start))
+        XCTAssertTrue(prefs.restricted(a, at: start.addingTimeInterval(300)))
+        prefs.allow(a, for: .thirty, now: start)
+        let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
+        XCTAssertEqual(saved.allowedUntil?[a.id], start.addingTimeInterval(1800))
+        prefs.allow(a, for: nil, now: start)
+        XCTAssertTrue(prefs.restricted(a, at: start))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Melbourne")!
+        let midnight = calendar.date(from: DateComponents(year: 2026, month: 10, day: 4))!
+        XCTAssertEqual(Allowance.today.end(from: midnight, calendar: calendar).timeIntervalSince(midnight), 23 * 3600)
+    }
+    @MainActor func testDecision() throws {
+        _ = NSApplication.shared
+        let hud = HUD()
+        var choices = [Allowance?]()
+        hud.show("测试", interactive: true) { choices.append($0) }
+        let panel = try XCTUnwrap(hud.panel)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        panel.onEscape?()
+        XCTAssertFalse(panel.isVisible)
+        hud.show("测试", interactive: true) { choices.append($0) }
+        hud.finish(.five)
+        hud.finish(nil)
+        XCTAssertEqual(choices, [nil, .five])
+    }
+}

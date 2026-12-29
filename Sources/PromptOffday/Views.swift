@@ -4,6 +4,9 @@ import Core
 let moss = Color(red: 0.20, green: 0.43, blue: 0.32)
 struct FullScreenReminder: View {
     let name: String
+    let interactive: Bool
+    let duration: TimeInterval
+    let choose: (Allowance?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var elapsed = false
 
@@ -29,6 +32,21 @@ struct FullScreenReminder: View {
                         .foregroundStyle(.white.opacity(0.76))
                         .lineLimit(1).truncationMode(.middle)
 
+                    if interactive {
+                        VStack(spacing: 18) {
+                            HStack(spacing: 12) {
+                                Button("返回") { choose(nil) }
+                                    .buttonStyle(.borderedProminent).tint(moss)
+                                    .keyboardShortcut(.cancelAction)
+                                ForEach(Allowance.allCases, id: \.self) { option in
+                                    Button("允许 " + option.rawValue) { choose(option) }
+                                        .buttonStyle(.bordered)
+                                }
+                            }.controlSize(.large).environment(\.colorScheme, .dark)
+                            Text("按 Esc 返回 · " + String(Int(duration)) + " 秒后自动返回")
+                                .foregroundStyle(.white.opacity(0.72))
+                        }
+                    }
                     if !reduceMotion {
                         Capsule().fill(.white.opacity(0.18))
                             .overlay {
@@ -37,7 +55,7 @@ struct FullScreenReminder: View {
                             }
                             .frame(width: 120, height: 2)
                             .onAppear {
-                                withAnimation(.linear(duration: HUD.duration)) { elapsed = true }
+                                withAnimation(.linear(duration: duration)) { elapsed = true }
                             }
                     }
                 }.padding(24)
@@ -71,7 +89,7 @@ struct Dashboard: View {
             Spacer(minLength: 0)
             Divider()
             HStack {
-                Button("预览全屏提醒") { model.hud.show("示例提醒") }
+                Button("预览全屏提醒") { guard model.hud.panel == nil else { return }; model.hud.show("预览 · 不更改设置", interactive: true) }
                 Spacer()
                 Button("退出") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
@@ -84,7 +102,7 @@ struct Dashboard: View {
                 if model.paused {
                     Text("恢复时间 " + model.prefs.pausedUntil.formatted(date: .omitted, time: .shortened))
                 } else {
-                    Text("点选每周的停问日。只提醒，不拦截。")
+                    Text("停问日自动隐藏应用，可临时允许。")
                 }
             }
             HStack(spacing: 0) {
@@ -106,19 +124,34 @@ struct Dashboard: View {
             }
             Divider()
             HStack {
-                Text("正在运行").fontWeight(.medium)
+                Text("运行中与临时允许").fontWeight(.medium)
                 Spacer()
                 Text(model.available ? "仅表示进程存在" : "终端检测不可用").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
-                    if model.running.isEmpty { Text("暂未检测到匹配工具").foregroundStyle(.secondary) }
-                    ForEach(model.prefs.rules.filter { model.running.contains($0.id) }) { rule in
+                    if visibleRules.isEmpty { Text("暂未检测到匹配工具").foregroundStyle(.secondary) }
+                    ForEach(visibleRules) { rule in
                         HStack {
                             Image(systemName: rule.kind == .cli ? "terminal" : "macwindow").frame(width: 18)
                             Text(rule.title).lineLimit(1)
                             Spacer()
-                            if model.prefs.ignored.contains(rule.id) { Image(systemName: "bell.slash") }
+                            if model.prefs.ignored.contains(rule.id) {
+                                Image(systemName: "bell.slash")
+                            } else if rule.kind == .app {
+                                Menu {
+                                    ForEach(Allowance.allCases, id: \.self) { period in
+                                        Button("允许 " + period.rawValue) { model.prefs.allow(rule, for: period) }
+                                    }
+                                    if granted(rule) != nil {
+                                        Button("结束允许") { model.prefs.allow(rule, for: nil) }
+                                    }
+                                } label: {
+                                    if let end = granted(rule) {
+                                        Text("至 " + end.formatted(date: .omitted, time: .shortened))
+                                    } else { Text("临时允许") }
+                                }.fixedSize().disabled(!model.active && granted(rule) == nil)
+                            }
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -130,9 +163,16 @@ struct Dashboard: View {
             }.controlSize(.large).disabled(!model.active && !model.paused)
         }
     }
+    private func granted(_ rule: Rule) -> Date? {
+        guard let end = model.prefs.allowedUntil?[rule.id], end > model.now else { return nil }
+        return end
+    }
+    private var visibleRules: [Rule] {
+        model.prefs.rules.filter { model.running.contains($0.id) || granted($0) != nil }
+    }
     private var rules: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("选择停问日要提醒的工具").font(.headline)
+            Text("停问日隐藏应用，CLI 仅提醒").font(.headline)
             ScrollView {
                 VStack(spacing: 9) {
                     ForEach(model.prefs.rules) { rule in
@@ -144,6 +184,7 @@ struct Dashboard: View {
                             Text(rule.kind == .cli ? "CLI" : "App").font(.caption).foregroundStyle(.secondary)
                             if model.prefs.custom.contains(rule) {
                                 Button {
+                                    model.prefs.allow(rule, for: nil)
                                     model.prefs.custom.removeAll { $0 == rule }
                                     model.prefs.ignored.remove(rule.id)
                                 } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help("移除")

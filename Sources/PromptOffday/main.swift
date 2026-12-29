@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
         if UserDefaults.standard.data(forKey: "schedule") == nil || CommandLine.arguments.contains("--show") { toggle() }
     }
+    func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func refresh() {
         let name = model.paused ? "pause.circle" : model.active ? "circle.lefthalf.filled" : "circle"
         let title = "AI off day · " + (model.paused ? "已暂停" : model.active ? "停问日" : "自由使用")
