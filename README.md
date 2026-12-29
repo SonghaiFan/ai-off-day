@@ -13,6 +13,8 @@ Choose a few days each week to write your own emails, read or code. When you ope
 
 每周挑几天，自己写邮件、读文章、敲代码。到了停问日，这款 macOS 菜单栏工具会在你打开选定的 AI 应用时竖起一块蓝色路牌。想继续用？可以放行 5 分钟、30 分钟，或直到今天结束。
 
+<p align="center"><a href="https://github.com/SonghaiFan/ai-off-day/releases/latest"><b>Download for macOS / 下载公证版</b></a> · macOS 14+ · Apple silicon &amp; Intel</p>
+
 <p align="center"><a href="docs/usage.md">使用说明</a> · <a href="docs/brand.md">Brand / 品牌素材</a> · <a href="docs/releasing.md">Release guide / 发布指南</a> · <a href="SECURITY.md">Privacy &amp; security / 隐私与安全</a></p>
 
 <p align="center">
